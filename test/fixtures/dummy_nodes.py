@@ -105,6 +105,20 @@ class TopicsNode(Node):
         self._tf_static.publish(TFMessage(transforms=[st]))
         self.create_timer(0.02, self._tick)
         self.create_timer(0.5, self._diag_tick)
+        from sensor_msgs.msg import Image
+        self._img = self.create_publisher(Image, '/test/camera/depth', 10)
+        self.create_timer(0.1, self._image_tick)
+
+    def _image_tick(self):
+        """A 4x3 16-bit depth image (mm) with a moving value."""
+        from sensor_msgs.msg import Image
+        import struct
+        img = Image()
+        img.header.frame_id = 'camera'
+        img.height, img.width, img.encoding, img.step = 3, 4, '16UC1', 8
+        vals = [(i * 100 + self._n) % 4000 for i in range(12)]
+        img.data = struct.pack('<12H', *vals)
+        self._img.publish(img)
 
     def _tick(self):
         from geometry_msgs.msg import PoseStamped
@@ -351,6 +365,75 @@ class LoggerNode(Node):
         self.child.info(f'child info {self.count}')
 
 
+SRDF = """<?xml version="1.0"?>
+<robot name="dummy_arm">
+  <group name="arm"><chain base_link="base_link" tip_link="tool0"/></group>
+  <group_state name="home" group="arm"><joint name="joint1" value="0"/>
+    <joint name="joint2" value="0.1"/></group_state>
+</robot>
+"""
+
+
+class FakeMoveGroup(Node):
+    """The move_group services used by the teach pendant (no real planning).
+
+    compute_ik returns joint1 = +0.3 or -0.3 (sign of the seed) and joint2 = 0.2, so
+    several seeds give two distinct solutions.
+    """
+
+    def __init__(self, context):
+        super().__init__('move_group', context=context)
+        from moveit_msgs import srv
+        self.declare_parameter('robot_description', URDF)
+        self.declare_parameter('robot_description_semantic', SRDF)
+        self.declare_parameter('planning_pipelines', ['ompl', 'pilz_industrial_motion_planner'])
+        self.declare_parameter('default_planning_pipeline', 'ompl')
+        self.declare_parameter('ompl.arm.planner_configs', ['RRTConnectkConfigDefault'])
+        self.declare_parameter('pilz_industrial_motion_planner.default_planner_config', 'PTP')
+        self.create_service(srv.GetMotionPlan, '/plan_kinematic_path', self._plan)
+        self.create_service(srv.GetPositionIK, '/compute_ik', self._ik)
+        self.create_service(srv.GetPositionFK, '/compute_fk', self._fk)
+        self.last_goal = None
+
+    def _plan(self, req, res):
+        from trajectory_msgs.msg import JointTrajectoryPoint
+        self.last_request = (req.motion_plan_request.pipeline_id,
+                             req.motion_plan_request.planner_id)
+        c = req.motion_plan_request.goal_constraints[0]
+        self.last_goal = {j.joint_name: j.position for j in c.joint_constraints}
+        jt = res.motion_plan_response.trajectory.joint_trajectory
+        jt.joint_names = list(self.last_goal)
+        for t, scale in ((0.0, 0.0), (1.5, 1.0)):
+            p = JointTrajectoryPoint()
+            p.positions = [v * scale for v in self.last_goal.values()]
+            p.time_from_start.sec = int(t)
+            p.time_from_start.nanosec = int((t % 1) * 1e9)
+            jt.points.append(p)
+        res.motion_plan_response.error_code.val = 1
+        res.motion_plan_response.planning_time = 0.01
+        return res
+
+    def _ik(self, req, res):
+        seed = dict(zip(req.ik_request.robot_state.joint_state.name,
+                        req.ik_request.robot_state.joint_state.position))
+        sign = 1.0 if seed.get('joint1', 0.0) >= 0 else -1.0
+        res.solution.joint_state.name = ['joint1', 'joint2']
+        res.solution.joint_state.position = [0.3 * sign, 0.2]
+        res.error_code.val = 1
+        return res
+
+    def _fk(self, req, res):
+        from geometry_msgs.msg import PoseStamped
+        ps = PoseStamped()
+        ps.header.frame_id = req.header.frame_id or 'base_link'
+        ps.pose.position.x = 0.4
+        ps.pose.orientation.w = 1.0
+        res.pose_stamped = [ps]
+        res.fk_link_names = list(req.fk_link_names)
+        res.error_code.val = 1
+        return res
+
+
 class DummySystem:
     """Starts all fixture nodes in a separate context and executor thread."""
 
@@ -368,6 +451,11 @@ class DummySystem:
             self.nodes.append(self.interfaces)
         except ImportError:          # example_interfaces not installed
             self.interfaces = None
+        try:
+            self.move_group = FakeMoveGroup(self.context)
+            self.nodes.append(self.move_group)
+        except ImportError:          # moveit_msgs not installed
+            self.move_group = None
         if with_lifecycle:
             self.lifecycle = make_lifecycle_node(self.context)
             self.nodes.append(self.lifecycle)

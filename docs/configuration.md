@@ -67,6 +67,24 @@ safety:
 health:
   default_profile: ros2_control_cell
 
+motion:                     # teach pendant (MoveIt move_group)
+  namespace: ''             # move_group services: <namespace>/plan_kinematic_path, ...
+  move_group_node: /move_group   # where robot_description_semantic is read
+  velocity_scaling: 0.1
+  acceleration_scaling: 0.1
+  planning_time_s: 5.0
+  planning_attempts: 1
+  pipeline_id: ''           # initial choice; the lists are read from move_group
+  planner_id: ''
+  ik_attempts: 20           # IK seeds: the current joints + random ones
+  ik_timeout_s: 0.1         # each IK call
+  avoid_collisions: true
+  stop_cancels_controller_goals: true   # STOP also cancels FollowJointTrajectory goals
+  waypoints_file: ''        # default ~/.ros/robot_dashboard/teach_waypoints.yaml
+
+images:
+  max_fps: 15               # default maximum display rate of the Images page
+
 core:
   executor: single          # single (recommended) | multi
 

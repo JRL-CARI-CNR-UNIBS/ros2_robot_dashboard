@@ -11,7 +11,7 @@ ros2_robot_dashboard/
 │   ├── processes/        process runner (process groups, clean stop, leftovers), launch args
 │   ├── services/         one service per feature: params, topics, interfaces, graph, tf,
 │   │                     robot_state, controllers, diagnostics, logs, lifecycle,
-│   │                     launch, bags, health, host_metrics, utility
+│   │                     launch, bags, health, host_metrics, utility, motion (MoveIt)
 │   ├── runtime.py        CoreRuntime: rclpy context, node, executor thread, worker pool
 │   ├── event_bus.py      thread-safe publish/subscribe of domain events
 │   ├── futures.py        small Future used by every asynchronous call

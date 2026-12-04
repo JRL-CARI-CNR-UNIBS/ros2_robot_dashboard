@@ -163,6 +163,8 @@ class CommonCompat(CompatLayer):
             update_rate=int(rate) if rate is not None else None,
             is_chainable=bool(getattr(msg, 'is_chainable', False)),
             is_chained=bool(getattr(msg, 'is_chained', False)),
+            reference_interfaces=tuple(getattr(msg, 'reference_interfaces', ()) or ()),
+            exported_state_interfaces=tuple(getattr(msg, 'exported_state_interfaces', ()) or ()),
         )
 
     def hw_interface_from_msg(self, msg, kind: str) -> HwInterfaceInfo:

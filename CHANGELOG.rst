@@ -4,6 +4,21 @@ Changelog for package ros2_robot_dashboard
 
 Forthcoming
 -----------
+* Images page: live ``sensor_msgs/Image`` and ``CompressedImage`` in 1, 2 or 4 views
+  (colour, mono, 16-bit/float depth with colour maps and range, Bayer, YUV, JPEG/PNG,
+  ``compressedDepth``), zoom/pan, pixel value, pause, save. Conversion in
+  ``core/msgs/image.py`` (numpy, no cv_bridge).
+* Teach pendant page and ``MotionService`` (MoveIt ``move_group``): joint and Cartesian
+  targets with jog buttons, IK from several seeds with the solution nearest to the
+  current joints, planning, trajectory plot, execution with confirmation, STOP through
+  ``trajectory_execution_event`` and FollowJointTrajectory cancel, SRDF named states,
+  waypoints saved to YAML; pipelines and planners read from move_group
+  (``query_planner_interface`` and parameters) and offered as lists.
+* Controllers: Graph tab with controllers and hardware components as cards joined
+  interface by interface (chaining, command and state edges, inactive controllers),
+  grouping of interfaces by prefix, "active only", context-menu actions, export.
+  ``ControllerInfo`` now carries ``reference_interfaces`` and
+  ``exported_state_interfaces`` when the distro reports them.
 * TF: live graphical tree (Graph tab) with rates, static and problem frames; click,
   double-click and context menu to drive the echo; export PNG/SVG/DOT.
 * Launch: per-argument "pass" checkbox; ``use_default: true`` in profiles leaves an

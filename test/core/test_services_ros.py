@@ -462,3 +462,49 @@ def test_interfaces_service_call_and_action(runtime, dummy_system, recorder):
     assert done, rec.of(ActionStatusChanged)
     assert done[-1].result['sequence'] == [0, 1, 1, 2, 3, 5]
     assert rec.of(ActionFeedback, lambda e: e.goal_id == gid)
+
+
+# --------------------------------------------------------------------------- motion (MoveIt)
+
+def test_motion_groups_ik_plan_fk(runtime, dummy_system, monkeypatch):
+    pytest.importorskip('moveit_msgs')
+    from ros2_robot_dashboard.core.domain.motion import CartesianPose, MotionOptions
+    runtime.robot.acquire('test_motion')
+    try:
+        assert wait_until(lambda: runtime.motion.available(), 15)
+        info = runtime.motion.load().result(10)
+        arm = info.groups[0]
+        assert arm.name == 'arm' and arm.joints == ('joint1', 'joint2')
+        assert arm.tip_link == 'tool0' and info.planning_frame == 'base_link'
+        assert wait_until(lambda: 'joint1' in runtime.motion.current_joints(), 10)
+        pose = runtime.motion.fk('tool0').result(5)
+        assert pose.position[0] == pytest.approx(0.4)
+        res = runtime.motion.ik(arm, CartesianPose('base_link', (0.4, 0, 0)),
+                                options=MotionOptions(ik_attempts=12), seed=1).result(15)
+        assert len(res.solutions) == 2 and res.distances[0] <= res.distances[1]
+        plan = runtime.motion.plan(arm, res.best).result(10)
+        assert plan.duration == pytest.approx(1.5)
+        assert dummy_system.move_group.last_goal == pytest.approx(res.best)
+        cat = runtime.motion.planners('arm').result(15)     # no query service: parameters
+        assert cat.default_pipeline == 'ompl'
+        assert cat.pipeline('ompl').planners == ('RRTConnectkConfigDefault',)
+        assert cat.pipeline('pilz_industrial_motion_planner').default_planner == 'PTP'
+        plan = runtime.motion.plan(arm, res.best, MotionOptions(
+            pipeline_id='ompl', planner_id='RRTConnectkConfigDefault')).result(10)
+        assert dummy_system.move_group.last_request == ('ompl', 'RRTConnectkConfigDefault')
+        # The fixture joints keep moving: a real plan would be refused as stale.
+        assert runtime.motion.plan_stale(plan, tolerance=-1.0)
+        monkeypatch.setattr(runtime.motion, 'plan_stale', lambda *a, **k: [])
+        # No execute_trajectory server in the fixture: execution fails cleanly.
+        ok, msg = runtime.motion.execute(plan.plan_id).result(10)
+        assert not ok and 'not available' in msg
+        assert runtime.motion.stop_motion()                  # always allowed
+    finally:
+        runtime.robot.release('test_motion')
+
+
+def test_motion_waypoints_file(runtime, tmp_path):
+    from ros2_robot_dashboard.core.domain.motion import Waypoint
+    path = str(tmp_path / 'wp.yaml')
+    runtime.motion.save_waypoints([Waypoint('a', 'arm', (('joint1', 0.1),))], path)
+    assert runtime.motion.load_waypoints(path)[0].name == 'a'

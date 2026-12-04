@@ -73,6 +73,23 @@ DEFAULTS: dict[str, Any] = {
         'publish_rate_hz': 10.0,
         'near_limit_margin': 0.05,
     },
+    'motion': {
+        'namespace': '',                 # move_group services: <namespace>/plan_kinematic_path
+        'move_group_node': '/move_group',
+        'velocity_scaling': 0.1,
+        'acceleration_scaling': 0.1,
+        'planning_time_s': 5.0,
+        'planning_attempts': 1,
+        'planner_id': '',
+        'pipeline_id': '',
+        'ik_attempts': 20,               # IK seeds: the current joints + random ones
+        'ik_timeout_s': 0.1,
+        'avoid_collisions': True,
+        # STOP also cancels the goals of every FollowJointTrajectory action server
+        'stop_cancels_controller_goals': True,
+        'waypoints_file': '',            # default: ~/.ros/robot_dashboard/teach_waypoints.yaml
+    },
+    'images': {'max_fps': 15},
     'bag': {'default_dir': '~/bags'},
     'launch': {'sigint_timeout_s': 10.0, 'sigterm_timeout_s': 5.0, 'output_max_lines': 20000},
     'safety': {

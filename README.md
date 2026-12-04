@@ -3,9 +3,10 @@
 ⚠️ UNDER TESTING PHASE 
 
 A robot-agnostic desktop dashboard for ROS 2, written in Python with PySide6 (Qt 6).
-It puts the everyday tools of a robot cell in one window: parameters, topics, services
-and actions, the node graph, TF, robot state, `ros2_control`, diagnostics and logs, a
-launch manager, rosbag recording and playback, and system health.
+It puts the everyday tools of a robot cell in one window: parameters, topics, camera
+images, services and actions, the node graph, TF, robot state, `ros2_control` (also as
+a graph), a MoveIt teach pendant, diagnostics and logs, a launch manager, rosbag
+recording and playback, and system health.
 
 Tested on **Humble**, **Jazzy** and **Lyrical** (RoboStack/pixi and colcon workspaces).
 
@@ -17,11 +18,13 @@ Tested on **Humble**, **Jazzy** and **Lyrical** (RoboStack/pixi and colcon works
 |---|---|
 | Parameters | Browse all nodes; edit typed values with range-aware editors; auto-apply or apply in batch (optionally atomic); see changes made by others; save/load presets; extra confirmation for critical parameters |
 | Topics | Rates, bandwidth, publishers/subscribers with QoS and QoS-mismatch detection; rate-limited echo; record an echo to file |
+| Images | Live `sensor_msgs/Image` and `CompressedImage` in 1, 2 or 4 views: colour, mono, 16-bit and float depth with colour maps and automatic or fixed range, Bayer, YUV, JPEG/PNG and `compressedDepth`; zoom, pan, value of the pixel under the cursor, pause, save PNG |
 | Services / Actions | Call services and send action goals from a form generated from the interface definition (or YAML); see feedback and result; cancel goals |
 | Graph | Node/topic graph with filters (debug topics, hidden nodes, dead ends, isolated nodes, namespace, neighbours); Graphviz layout; export PNG/SVG/DOT |
 | TF | Live graphical frame tree (like `view_frames`) and text tree, with rates and problems (multiple parents or roots, loops, stale frames); `tf2_echo` with quaternion, RPY (rad/deg) or SE(3) output |
 | Robot | Joint positions with limit bars; URDF summary; pose between any two frames |
-| Controllers | `ros2_control` controllers, hardware interfaces and components; activate/deactivate/switch with a preview of claimed interfaces and conflicts |
+| Controllers | `ros2_control` controllers, hardware interfaces and components; activate/deactivate/switch with a preview of claimed interfaces and conflicts; **Graph** tab with controllers and hardware components as cards joined interface by interface (chained controllers, command and state edges), actions from the context menu, export PNG/SVG |
+| Teach pendant | With a running MoveIt `move_group`: joint targets with jog buttons, or a Cartesian target solved with `compute_ik` from several seeds (the solution nearest to the current joints is used); plan, view the trajectory, execute, STOP; SRDF named states and saved waypoints |
 | Diagnostics & logs | `/rosout` console in the style of swri_console: logger tree with child loggers, change logger levels at runtime, severity and include/exclude filters, save/load (text, JSONL, rosbag2); `/diagnostics` tree with history; lifecycle nodes and transitions |
 | Launch | Launch profiles with typed arguments and presets, and arguments left to the launch file default; start/stop/restart with clean shutdown (SIGINT → SIGTERM → SIGKILL) and leftover detection; multi-step scenarios |
 | Bags | Record (topics, split, compression, storage) and play (rate, loop, clock, pause) |
@@ -30,6 +33,16 @@ Tested on **Humble**, **Jazzy** and **Lyrical** (RoboStack/pixi and colcon works
 
 Other features: global search (Ctrl+K), read-only mode, confirmation of risky actions,
 an action log, and light and dark themes.
+
+## Screenshots
+
+| Controller graph | Teach pendant |
+|---|---|
+| ![Controller graph](docs/images/controllers_graph.png) | ![Teach pendant](docs/images/teach_pendant.png) |
+| **Images** | **Teach pendant, Cartesian target** |
+| ![Images](docs/images/images.png) | ![Cartesian target](docs/images/teach_pendant_cartesian.png) |
+
+More screenshots in the [user guide](docs/user_guide.md).
 
 ## Installation
 

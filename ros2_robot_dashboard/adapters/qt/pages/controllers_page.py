@@ -6,14 +6,16 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-                               QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QTabWidget,
-                               QVBoxLayout, QWidget)
+                               QFileDialog, QHBoxLayout, QLabel, QMenu, QPlainTextEdit,
+                               QTabWidget, QVBoxLayout, QWidget)
 
-from ....core.domain.control import ControllerInfo, HwComponentInfo, SwitchPlan
+from ....core.domain.control import (ControllerInfo, HwComponentInfo, SwitchPlan,
+                                     build_control_graph)
 from ....core.domain.events import ControllerManagersChanged, ControllerStateChanged
 from .. import theme
 from ..widgets.common import (Column, FilterEdit, RowsModel, TextFilterProxy, button,
                               make_table, selected_rows)
+from ..widgets.control_graph import ControlGraphView
 from .base_page import BasePage
 
 STATE_COLOR = {'active': 'ok', 'inactive': 'warn', 'unconfigured': 'stale', 'finalized': 'error'}
@@ -187,6 +189,7 @@ class ControllersPage(BasePage):
         self.tabs.addTab(ctrl_w, 'Controllers')
         self.tabs.addTab(itf_w, 'Hardware interfaces')
         self.tabs.addTab(self.comp_table, 'Hardware components')
+        self.tabs.addTab(self._build_graph(), 'Graph')
         top = QHBoxLayout()
         top.addWidget(QLabel('Controller manager'))
         top.addWidget(self.manager_combo)
@@ -195,6 +198,63 @@ class ControllersPage(BasePage):
         lay = QVBoxLayout(self)
         lay.addLayout(top)
         lay.addWidget(self.tabs, 1)
+
+    def _build_graph(self) -> QWidget:
+        self.graph_view = ControlGraphView()
+        self.graph_view.node_menu.connect(self._graph_menu)
+        self.graph_view.node_double_clicked.connect(self._graph_double_clicked)
+        self.graph_filter = FilterEdit('Filter cards or interfaces…')
+        self.graph_filter.textChanged.connect(self.graph_view.set_filter)
+        self.graph_compact = QCheckBox('Compact')
+        self.graph_compact.setToolTip('Hide the interface rows: one edge per interface between '
+                                      'the card headers')
+        self.graph_compact.toggled.connect(self.graph_view.set_compact)
+        self.graph_all = QCheckBox('All interfaces')
+        self.graph_all.setToolTip('Also list the interfaces that nothing is connected to '
+                                  '(for example unused GPIOs of a hardware component)')
+        self.graph_all.toggled.connect(self.graph_view.set_show_all)
+        self.graph_group = QCheckBox('Group')
+        self.graph_group.setChecked(True)
+        self.graph_group.setToolTip('Show interfaces with a common prefix (joint1/…, '
+                                    'force_mode/…) as one row when there are 3 or more')
+        self.graph_group.toggled.connect(self.graph_view.set_grouped)
+        self.graph_active = QCheckBox('Active only')
+        self.graph_active.setToolTip('Hide the controllers that are not active')
+        self.graph_active.setChecked(bool(self.setting('graph_active_only', False)))
+        self.graph_active.toggled.connect(self._graph_active_toggled)
+        legend = QLabel('<span style="color:#3a7bd5">━━</span> command &nbsp; '
+                        '<span style="color:#8a8a8a">╍╍</span> state &nbsp; '
+                        '<span style="color:#8a8a8a">┈┈</span> controller not active')
+        legend.setToolTip('Right-click a card for its actions; drag cards to arrange them')
+        row = QHBoxLayout()
+        row.addWidget(self.graph_filter, 1)
+        row.addWidget(self.graph_active)
+        row.addWidget(self.graph_group)
+        row.addWidget(self.graph_compact)
+        row.addWidget(self.graph_all)
+        row.addWidget(button('Re-layout', lambda: self.graph_view.relayout()))
+        row.addWidget(button('Fit', self.graph_view.fit))
+        row.addWidget(button('Export…', self._export_graph, 'Save the graph as PNG or SVG'))
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(row)
+        lay.addWidget(self.graph_view, 1)
+        lay.addWidget(legend)
+        return w
+
+    def _update_graph(self) -> None:
+        ev = self._state
+        if ev is None:
+            return
+        ctrls = ev.controllers
+        if self.graph_active.isChecked():
+            ctrls = [c for c in ctrls if c.state == 'active']
+        self.graph_view.set_graph(build_control_graph(ctrls, ev.interfaces, ev.components))
+
+    def _graph_active_toggled(self, value: bool) -> None:
+        self.set_setting('graph_active_only', value)
+        self._update_graph()
 
     # ----------------------------------------------------------------- lifecycle
 
@@ -236,6 +296,7 @@ class ControllersPage(BasePage):
         self.ctrl_model.set_rows([])
         self.itf_model.set_rows([])
         self.comp_model.set_rows([])
+        self.graph_view.set_graph(build_control_graph(()))
         if name:
             self.set_setting('manager', name)
             last = self.svc.last_state(name)
@@ -251,6 +312,7 @@ class ControllersPage(BasePage):
         self.ctrl_model.set_rows(sorted(ev.controllers, key=lambda c: c.name))
         self.itf_model.set_rows(sorted(ev.interfaces, key=lambda i: (i.kind, i.name)))
         self.comp_model.set_rows(sorted(ev.components, key=lambda c: c.name))
+        self._update_graph()
         n_active = sum(1 for c in ev.controllers if c.state == 'active')
         self.tabs.setTabText(0, f'Controllers ({n_active}/{len(ev.controllers)} active)')
         self.tabs.setTabText(1, f'Hardware interfaces ({len(ev.interfaces)})')
@@ -319,6 +381,9 @@ class ControllersPage(BasePage):
         c = self.ctrl_model.row_at(idx)
         if c is None:
             return
+        self._controller_menu(c, self.ctrl_table.viewport().mapToGlobal(pos))
+
+    def _controller_menu(self, c: ControllerInfo, global_pos) -> None:
         ro = self.rt.safety.read_only
         menu = QMenu(self)
         acts = []
@@ -337,7 +402,7 @@ class ControllersPage(BasePage):
             'params', 'node', '/' + c.name if not c.name.startswith('/') else c.name))
         for a in acts:
             a.setEnabled(not ro)
-        menu.exec(self.ctrl_table.viewport().mapToGlobal(pos))
+        menu.exec(global_pos)
 
     def _simple(self, action: str, name: str) -> None:
         if not self.confirm_action(action.capitalize(), f'{action} controller {name} on '
@@ -358,11 +423,53 @@ class ControllersPage(BasePage):
         c: Optional[HwComponentInfo] = self.comp_model.row_at(self.comp_table.indexAt(pos))
         if c is None:
             return
+        self._component_menu(c, self.comp_table.viewport().mapToGlobal(pos))
+
+    def _component_menu(self, c: HwComponentInfo, global_pos) -> None:
         menu = QMenu(self)
         for state in ('active', 'inactive', 'unconfigured'):
             a = menu.addAction(f'Set {state}', lambda s=state: self._set_hw(c.name, s))
             a.setEnabled(not self.rt.safety.read_only and c.state_label != state)
-        menu.exec(self.comp_table.viewport().mapToGlobal(pos))
+        menu.exec(global_pos)
+
+    def _graph_item(self, node_id: str):
+        if self._state is None:
+            return None
+        kind, _, name = node_id.partition(':')
+        rows = self._state.controllers if kind == 'ctrl' else self._state.components
+        return next((x for x in rows if x.name == name), None)
+
+    def _graph_menu(self, node_id: str, global_pos) -> None:
+        item = self._graph_item(node_id)
+        if isinstance(item, ControllerInfo):
+            self._controller_menu(item, global_pos)
+        elif isinstance(item, HwComponentInfo):
+            self._component_menu(item, global_pos)
+
+    def _graph_double_clicked(self, node_id: str) -> None:
+        """Show the controller or component in its table."""
+        item = self._graph_item(node_id)
+        if isinstance(item, ControllerInfo):
+            self.tabs.setCurrentIndex(0)
+            self.ctrl_filter.clear()
+            row = next((i for i, c in enumerate(self.ctrl_model.rows) if c.name == item.name),
+                       -1)
+            if row >= 0:
+                self.ctrl_table.selectRow(self.ctrl_proxy.mapFromSource(
+                    self.ctrl_model.index(row, 0)).row())
+        elif isinstance(item, HwComponentInfo):
+            self.tabs.setCurrentIndex(2)
+
+    def _export_graph(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, 'Export controller graph',
+                                              'ros2_control_graph.png', 'PNG (*.png);;SVG (*.svg)')
+        if not path:
+            return
+        try:
+            self.graph_view.export(path)
+            self.message(f'Graph saved to {path}')
+        except Exception as exc:  # noqa: BLE001
+            self.error('Export', exc)
 
     def _set_hw(self, comp: str, state: str) -> None:
         if not self.confirm_action('Hardware component', f'Set {comp} to {state}?',

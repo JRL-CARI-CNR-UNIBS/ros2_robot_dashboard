@@ -159,6 +159,23 @@ Right-click a controller to configure, unload or clean it up, or to open its par
 The **Hardware interfaces** and **Hardware components** tabs show every interface with
 its claim status, and let you change a component's lifecycle state.
 
+![Controller graph](images/controllers_graph.png)
+
+The **Graph** tab draws the same data as a diagram, in the style of
+`ros2_control_graph_gui`. Controllers (rounded cards) and hardware components (square
+cards) list their interfaces: inputs on the left (reference interfaces of chainable
+controllers, state interfaces read), outputs on the right (command interfaces, exported
+states). Edges join the exact rows: solid blue for commands, dashed grey for states,
+dotted when the controller using them is not active. Hover a card to highlight its
+connections, drag cards to arrange them, right-click for the same actions as in the
+table, double-click to jump to the table row.
+
+On a UR cell the hardware exports more than 250 interfaces, so a few options keep the
+graph readable: **Group** shows interfaces with a common prefix (`gpio/…`,
+`force_mode/…`, one joint's interfaces) as one row with a count; **Active only** hides
+the controllers that are not active; unconnected interfaces are hidden unless **All
+interfaces** is ticked; **Compact** hides every row. **Export…** writes PNG or SVG.
+
 ## Tutorial 8: graph
 
 ![Graph page](images/graph.png)
@@ -169,7 +186,59 @@ these options to see everything. Use **Only neighbours of selection** to focus o
 node. You can drag nodes, and their positions are remembered. **Export…** writes PNG,
 SVG or DOT.
 
-## Tutorial 9: logs, diagnostics, lifecycle
+## Tutorial 9: teach pendant (MoveIt)
+
+Start MoveIt for the cell, for example
+`ros2 launch ur_moveit_config ur_moveit.launch.py ur_type:=ur5e launch_rviz:=false`.
+The page finds `move_group` (green dot) and reads the planning groups and named states
+from its `robot_description_semantic` parameter.
+
+![Teach pendant](images/teach_pendant.png)
+
+**Joint target**: each joint shows its current value and a target with **−** / **+**
+jog buttons (step in degrees, or millimetres for prismatic joints; hold the button to
+repeat). **Copy current** starts from the robot's position, **Named state** loads an
+SRDF `group_state` such as `home`. Targets outside the URDF limits are flagged.
+**Plan** calls `plan_kinematic_path` from the current state with the velocity and
+acceleration scaling, planning time, pipeline and planner of the right-hand panel; the
+planned joint positions are plotted. The **Pipeline** and **Planner** lists come from
+move_group (`query_planner_interface`, the `planning_pipelines` and
+`default_planning_pipeline` parameters and the planner configurations listed for the
+group); ⟳ reads them again. With the UR configuration they offer OMPL, Pilz (PTP, LIN,
+CIRC), CHOMP and STOMP. A name not in the list can be typed. **Execute** sends the plan to
+`execute_trajectory` after a confirmation. A plan is refused if the robot moved after
+planning, and any change of the target discards it.
+
+![Cartesian target](images/teach_pendant_cartesian.png)
+
+**Cartesian target**: position (m) and roll/pitch/yaw (°) of the IK link in a reference
+frame (default: the planning frame), with jog buttons in mm and degrees. **Copy current
+pose** reads it with `compute_fk`. **Plan** first calls `compute_ik` once with the
+current joints as seed and then with random seeds (20 by default), removes duplicate
+solutions and sorts them by distance from the current joints; the nearest is planned.
+Pick another solution in the list to plan to it instead, or copy it to the joint tab.
+
+**STOP** publishes `stop` on move_group's `trajectory_execution_event` topic (move_group
+does not serve a cancel of `execute_trajectory` while executing) and cancels the goals
+of every `FollowJointTrajectory` action server. It works in read-only mode too. It does
+not replace the robot's emergency stop.
+
+**Waypoints** saves the current target (joints or pose) under a name in
+`~/.ros/robot_dashboard/teach_waypoints.yaml`; double-click one to load it, then plan.
+
+## Tutorial 10: camera images
+
+![Images page](images/images.png)
+
+**Images** lists the `sensor_msgs/Image` and `CompressedImage` topics. Pick a layout of
+1, 2 or 4 views and a topic per view. Depth and other single-channel 16-bit or float
+images are scaled to their range (automatic, zeros and NaN ignored, or fixed) and can use
+a colour map. The value under the cursor is shown in the original units (for example
+metres or millimetres of depth). Wheel to zoom, drag to pan, double-click to fit;
+**1:1**, **Pause** and **Save…** (PNG/JPEG). **Max display rate** limits the redraws;
+the subscription stops when you leave the page.
+
+## Tutorial 11: logs, diagnostics, lifecycle
 
 ![Logs](images/logs.png)
 
@@ -214,7 +283,7 @@ The **Diagnostics** tab groups `/diagnostics` statuses by name prefix (`prefix: 
 and keeps a short history for each status. **Lifecycle nodes** lists managed nodes and
 triggers their transitions.
 
-## Tutorial 10: health
+## Tutorial 12: health
 
 ![Health page](images/health.png)
 
@@ -230,7 +299,7 @@ PCs, run this on each one:
 ros2 run ros2_robot_dashboard host_monitor
 ```
 
-## Tutorial 11: bags
+## Tutorial 13: bags
 
 ![Bags page](images/bags.png)
 

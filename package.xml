@@ -27,6 +27,9 @@
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-psutil</exec_depend>
   <exec_depend>graphviz</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <!-- Teach pendant messages (the page itself needs a running MoveIt move_group) -->
+  <exec_depend>moveit_msgs</exec_depend>
   <!-- PySide6 and pyqtgraph are not reliably available through rosdep on every
        distro: install them with pip/conda (see README). -->
 

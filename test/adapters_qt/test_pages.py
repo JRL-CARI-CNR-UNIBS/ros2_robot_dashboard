@@ -396,3 +396,76 @@ def test_launch_page_start_stop_demo_profile(window, qtbot, runtime, tmp_path):
     page._stop()
     pump(qtbot, lambda: not runtime.launch.status('sleeper').state.is_active, 20000)
     assert not runtime.launch.status('sleeper').leftover_pids
+
+
+def test_controllers_graph_tab(window, qtbot, tmp_path):
+    window.navigate('controllers')
+    page = window._pages['controllers']
+    pump(qtbot, lambda: page.manager == '/fake/controller_manager')
+    pump(qtbot, lambda: page.graph_view.cards)
+    view = page.graph_view
+    assert any(n.kind == 'component' for n in view.graph.nodes)
+    assert view.edges
+    page.graph_compact.setChecked(True)
+    page.graph_all.setChecked(True)
+    page.graph_group.setChecked(False)
+    page.graph_active.setChecked(True)
+    assert all(n.state == 'active' for n in view.graph.nodes if n.kind == 'controller')
+    page.graph_active.setChecked(False)
+    view.set_filter('position')
+    view.set_hover(next(iter(view.cards)))
+    view.set_hover(None)
+    for ext in ('png', 'svg'):
+        path = tmp_path / f'g.{ext}'
+        view.export(str(path))
+        assert path.stat().st_size > 0
+
+
+def test_images_page_depth_topic(window, qtbot):
+    window.navigate('images')
+    page = window._pages['images']
+    pump(qtbot, lambda: page.panels[0].select_topic('/test/camera/depth'))
+    panel = page.panels[0]
+    pump(qtbot, lambda: panel.frame is not None)
+    assert (panel.frame.width, panel.frame.height) == (4, 3)
+    assert '16uc1' in panel.info.text().lower()
+    panel.colormap.setCurrentText('turbo')
+    assert panel.frame.display.shape == (3, 4, 3)
+    page.layout_combo.setCurrentText('4 views')
+    assert all(p.isVisible() for p in page.panels)
+    window.navigate('params')
+    assert window.rt.topics.subscription_count() >= 0
+
+
+def test_motion_page_plan_and_waypoints(window, qtbot, monkeypatch):
+    pytest.importorskip('moveit_msgs')
+    from PySide6.QtWidgets import QInputDialog
+    window.navigate('motion')
+    page = window._pages['motion']
+    pump(qtbot, lambda: page.group is not None and page.rows, 15000)
+    pump(qtbot, lambda: all(r.name in page._current for r in page.rows))
+    page.copy_current_joints()
+    page.rows[0].jog(1)
+    page.plan_target()
+    pump(qtbot, lambda: page.plan is not None)
+    assert page.exec_btn.isEnabled()
+    pump(qtbot, lambda: page.pipeline.count() == 3)          # (default: ompl) + 2
+    page._select(page.pipeline, 'pilz_industrial_motion_planner')
+    assert page.planner.itemText(0) == '(default: PTP)'
+    page._select(page.planner, 'PTP')
+    assert (page.options().pipeline_id, page.options().planner_id) == \
+        ('pilz_industrial_motion_planner', 'PTP')
+    page._select(page.pipeline, '')
+    assert page.options().pipeline_id == ''
+    page.tabs.setCurrentIndex(1)
+    page.compute_ik()
+    pump(qtbot, lambda: page.ik is not None)
+    assert page.ik_list.count() == 2
+    monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **k: ('wp_test', True))
+    page.waypoints = []
+    page._wp_save()
+    assert page.waypoints[0].pose is not None
+    page.wp_list.setCurrentRow(0)
+    page._wp_load()
+    page._units_changed(1)
+    assert page.rows[0].spin.suffix().strip() == 'rad'
